@@ -9,8 +9,8 @@ Supabase のクライアントは、publishable key（anon key）を使ってブ
 | 層 | 役割 | 主な手段 |
 | --- | --- | --- |
 | DB（Supabase） | 誰がどの行・ファイルに触れるかを最終的に制限 | RLS、Storage ポリシー、GRANT の最小化 |
-| アプリ（Next.js） | 各サーバー操作ごとに認証・認可 | Server Action / Route Handler 内での毎回の検証、DAL、入力検証 |
-| 鍵・運用 | 鍵と運用者アカウントの保護、検知と対応 | secret key の管理、管理者 MFA、ログ監視、対応手順 |
+| アプリ（Next.js） | 各サーバー操作ごとに認証・認可 | Server Action / Route Handler 内での毎回の検証、DAL（データアクセス層）、入力検証 |
+| 鍵・運用 | 鍵と運用者アカウントの保護、検知と対応 | secret key の管理、管理者 MFA（多要素認証）、ログ監視、対応手順 |
 
 目標は、**Next.js に不備があっても、他人のデータは DB 側で返らない**状態です。
 
