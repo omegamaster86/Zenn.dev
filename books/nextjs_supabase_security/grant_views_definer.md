@@ -40,14 +40,14 @@ GRANT と RLS は別レイヤーです。両方そろって初めて意図どお
 grant select on table public.profiles to authenticated;
 
 -- RLS ポリシー内から呼ぶヘルパー関数
-grant execute on function public.is_org_member(uuid) to authenticated;
+grant execute on function private.org_role(uuid) to authenticated;
 ```
 
 方針は **必要なロールに、必要な操作だけ** です。特に `public` スキーマは Data API の公開対象になりやすいので、まず権限を絞り、RLS で行を守る順で考えます。
 
 ## GRANT を絞る（RLS とは別のレイヤー）
 
-既存のプロジェクトでは、`public` に作った新しいテーブルや関数に `anon` / `authenticated` / `service_role` への権限が自動で付きます。ダッシュボードの Data API 設定で新しいテーブルの自動公開をオフにすると、Data API が使う権限は外れます。次は残ります。
+既存のプロジェクトでは、`public` に作った新しいテーブルや関数に `anon` / `authenticated` / `service_role` への権限が自動で付きます。ダッシュボードの Data API 設定で新しいテーブルの自動公開をオフにすると、Data API が使う権限は外れます。次の権限は残ります。
 
 - テーブルの `TRUNCATE` `REFERENCES` `TRIGGER` `MAINTAIN`（Postgres 17）
 - シーケンスの `UPDATE`
@@ -71,7 +71,7 @@ alter default privileges for role postgres
 ```
 
 :::message alert
-最後の文は他のスキーマで `postgres` が作る関数（RLS から呼ぶヘルパー関数など）にも効きます。それらの関数には、呼び出すロールへ `execute` を個別に付与しないとポリシーが失敗します。以後はテーブルごとに必要な権限だけを明示的に GRANT してください。
+最後の `revoke execute ... from public` は、他のスキーマで `postgres` が作る関数（RLS から呼ぶヘルパー関数など）にも効きます。それらの関数には、呼び出すロールへ `execute` を個別に付与しないとポリシーが失敗します。以後はテーブル、シーケンス、関数ごとに、必要な権限だけを明示的に GRANT してください。
 :::
 
 既存テーブルで、ブラウザから触らせたくないものは個別に剥奪します。
@@ -83,7 +83,7 @@ revoke all on table public.audit_logs from anon, authenticated;
 
 ## ビューは既定で所有者の権限で元テーブルを見る
 
-ビューは既定では、所有者の権限と所有者向けの RLS で元テーブルを評価します。Supabase のマイグレーションでは所有者が `postgres`（`bypassrls`）になることが多く、呼び出し元向けの行フィルタは通ります。Postgres 15 以上では `security_invoker = true` を付け、呼び出したユーザーの権限と RLS で実行します。そのロールには、ビューと元テーブルの両方の権限が要ります。元テーブルへの `SELECT` は呼び出しに必要で、行の絞り込みは元テーブルの RLS が続けて行います。
+ビューは既定では、所有者の権限と所有者向けの RLS で元テーブルを評価します。Supabase のマイグレーションでは所有者が `postgres`（`bypassrls`）になることが多く、呼び出し元の RLS は適用されず、所有者として行が見えます。Postgres 15 以上では `security_invoker = true` を付け、呼び出したユーザーの権限と RLS で実行します。そのロールには、ビューと元テーブルの両方の権限が要ります。元テーブルへの `SELECT` は呼び出しに必要で、行の絞り込みは元テーブルの RLS が行います。
 
 ```sql
 -- ✅ 呼び出したユーザーの権限で実行され、orders の RLS が効く
@@ -103,9 +103,11 @@ alter view public.my_orders set (security_invoker = true);
 
 Postgres 14 以前では、`anon` / `authenticated` からビューの権限を外すか、ビューを公開しないスキーマに移します。
 
+`security_invoker` はビューのオプションです。ビュー内の `current_user` や、ビューから呼ぶ関数は、この設定に関係なく呼び出し元のまま動きます。
+
 ## security definer とは
 
-PostgreSQL の関数には、**中の SQL を誰の権限で実行するか**を決めるモードがあります。関数の既定は `security invoker` です。Postgres 15 で追加された `security_invoker` はビューのオプションで、ビューの既定はオフ（所有者の権限）です。ビュー内の `current_user` や、ビューから呼ぶ関数は、ビューの `security_invoker` に関係なく呼び出し元のまま動きます。
+PostgreSQL の関数には、**中の SQL を誰の権限で実行するか**を決めるモードがあります。関数の既定は `security invoker` です。
 
 | モード | 中の SQL が動く権限 | テーブルへの RLS |
 | --- | --- | --- |
@@ -117,13 +119,45 @@ PostgreSQL の関数には、**中の SQL を誰の権限で実行するか**を
 - **invoker** — ユーザー本人が SQL を書いて実行しているのと同じ。GRANT と RLS の両方がそのユーザー基準。
 - **definer** — 関数の中だけ一時的に所有者の権限で動く。呼び出し元に `memberships` の SELECT を GRANT していなくても、関数の中からは読めることがある。所有者に RLS 迂回が無い、またはテーブルが `FORCE ROW LEVEL SECURITY` のときは、中でもポリシーが再評価される。
 
-RLS のポリシー式の中で、別テーブル（所属テーブルなど）を参照したいときに `security definer` を使うことがあります。invoker のままだと「ポリシー評価 → テーブル参照 → またポリシー評価」となり、**再帰や期待外の拒否**が起きやすいからです。definer にすると、関数の中だけ所有者の権限で所属行を読み、**`auth.uid()` などで呼び出し元を絞った結果**を返せます。
+RLS のポリシー式から別テーブル（所属テーブルなど）を見るとき、`security definer` を使うことがあります。invoker のままだと、再帰や、エラーにならない 0 件が起きやすいです。
 
-一方で definer は**権限昇格の入口**になります。
+たとえば、次の2行があるとします。Alice の JWT で `documents` を読み、所属している組織の文書だけ返したい。
 
-- RLS は**関数本体**にはかからない（関数は行テーブルではない）。
-- `public` に置き `grant execute ... to authenticated` すると、ブラウザから **Data API の RPC** で誰でも呼べる。
-- 関数の中で `auth.uid()` を確認せずに秘密の行を返すと、RLS で守っていたデータが一気に漏れる。
+| テーブル | 行 |
+| --- | --- |
+| `memberships` | `(org_id=acme, user_id=alice, role=member)` |
+| `documents` | `(id=1, org_id=acme, title=予算)` |
+
+文書は「所属行があるか」、所属行は「その組織の文書を読めるか」で互いを見ると、評価が戻ります。
+
+```sql
+-- documents: 自分の所属があるか
+create policy documents_select on public.documents
+for select to authenticated
+using (
+  exists (
+    select 1 from public.memberships m
+    where m.org_id = documents.org_id
+      and m.user_id = (select auth.uid())
+  )
+);
+
+-- memberships: 同じ組織の文書を見られるか
+create policy memberships_select on public.memberships
+for select to authenticated
+using (
+  exists (
+    select 1 from public.documents d
+    where d.org_id = memberships.org_id
+  )
+);
+```
+
+Alice が「予算」を読むと、`documents` のポリシーが `memberships` を読み、そのポリシーが再び `documents` を読みます。PostgreSQL は `infinite recursion detected in policy for relation "documents"` で止めます。判定を `security invoker` の関数に移しても、中の `select` は Alice の RLS のままなので、同じ輪が残ります。
+
+再帰しないポリシーでも、判定に使う行が隠れると 0 件になります。`memberships` が「自分かつ `admin` の行だけ見える」だと、Alice は `member` なので所属行が落ち、`exists` は false です。行はあるのに、クライアントにはエラーではなく 0 件が返ります。
+
+`security definer` にすると、関数の中だけ所有者（多くは `postgres`）の権限で `memberships` を読み、そのテーブルのポリシーは評価されません。`auth.uid()` は Alice のままなので、次の `private.org_role` で呼び出し元の所属だけに絞れます。文書側のポリシーが `private.org_role(org_id) is not null` なら、「予算」が返ります。`org_role` が返すのは role の文字列で、文書の行そのものではありません。ブラウザから `memberships` を直接 `select` したときの RLS はそのままです。
 
 安全に使うときの最低ラインは次のとおりです。
 
@@ -149,6 +183,12 @@ grant usage on schema private to authenticated;
 grant execute on function private.org_role(uuid) to authenticated;
 ```
 
+一方で definer は**権限昇格の入口**になります。
+
+- 関数には行がないので、RLS は**関数本体**にはかからない。
+- `public` に置き `grant execute ... to authenticated` すると、ブラウザから **Data API の RPC** でログインユーザーなら誰でも呼べる。
+- 関数の中で `auth.uid()` を確認せずに秘密の行を返すと、RLS で守っていたデータが一気に漏れる。
+
 ```sql
 -- ❌ public に definer を置き、中身で呼び出し元を検証しない
 create function public.leak_all_profiles()
@@ -158,14 +198,14 @@ security definer
 as $$ select * from public.profiles; $$;
 
 grant execute on function public.leak_all_profiles() to authenticated;
--- → JWT を持つユーザーなら誰でも全行取得し得る
+-- → JWT を持つユーザーなら誰でも全行取得できます
 ```
 
-## security definer 関数は公開スキーマに置かない
+## 運用時に確認すること
 
-運用ルールは次のとおりです（toB の所属チェックの流れは次章）。
+次の4点を確認します（toB の所属チェックの流れは次章）。
 
-- Data API で公開しないスキーマ（例：`private`）に置く。ダッシュボードの API 設定で `private` を公開スキーマに**追加しない**。
-- `execute` は必要なロールにだけ付与する（`revoke ... from public` を忘れない）。ポリシーは呼び出し元として関数を実行するので、スキーマの `usage` もそのロールに付ける。
-- definer の中でも、**`auth.uid()` や引数で「この操作を許すか」**を必ず確認する。所有者権限は「裏で参照するため」であって、無制限にデータを返すためではない。
-- `set search_path = ''` を付け、テーブルは `public.memberships` のようにスキーマ名付きで参照する（search_path 乗っ取り対策）。
+- 関数は `private` に置く。ダッシュボードの API 設定で `private` を公開スキーマに**追加しない**。
+- ポリシーは呼び出し元の権限で関数を実行する。`execute` とスキーマの `usage` を、そのロールに付ける。
+- 所有者権限は裏で参照するためにある。返す前に `auth.uid()` や引数で対象を絞る。
+- `set search_path = ''` を付け、テーブルは `public.memberships` のようにスキーマ名付きで書く（search_path 乗っ取り対策）。
