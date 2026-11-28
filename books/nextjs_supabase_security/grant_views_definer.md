@@ -47,7 +47,13 @@ grant execute on function public.is_org_member(uuid) to authenticated;
 
 ## GRANT を絞る（RLS とは別のレイヤー）
 
-既存のプロジェクトでは、`public` に作った新しいテーブルや関数に `anon` / `authenticated` / `service_role` への権限が自動で付きます。意図せず公開されるのを防ぐなら、ダッシュボードの Data API 設定で新しいテーブルの自動公開をオフにするか、既定の権限を剥奪します。
+既存のプロジェクトでは、`public` に作った新しいテーブルや関数に `anon` / `authenticated` / `service_role` への権限が自動で付きます。ダッシュボードの Data API 設定で新しいテーブルの自動公開をオフにすると、Data API が使う権限は外れます。次は残ります。
+
+- テーブルの `TRUNCATE` `REFERENCES` `TRIGGER` `MAINTAIN`（Postgres 17）
+- シーケンスの `UPDATE`
+- 関数の `PUBLIC` への `EXECUTE`（どのロールからも呼べる既定）
+
+関数の中や SQL からも届かないようにするなら、既定の権限を剥奪します。
 
 ```sql
 -- 新しく作るオブジェクトに自動で権限が付かないようにする（公式ドキュメントの手順）
@@ -75,9 +81,9 @@ alter default privileges for role postgres
 revoke all on table public.audit_logs from anon, authenticated;
 ```
 
-## ビューは既定で RLS を迂回し得る
+## ビューは既定で所有者の権限で元テーブルを見る
 
-ビューは既定では作成者の権限で実行されるため、元テーブルの RLS が効かないことがあります。Postgres 15 以上では `security_invoker = true` を付けて、呼び出したユーザーの権限で実行させます。
+ビューは既定では、所有者の権限と所有者向けの RLS で元テーブルを評価します。Supabase のマイグレーションでは所有者が `postgres`（`bypassrls`）になることが多く、呼び出し元向けの行フィルタは通ります。Postgres 15 以上では `security_invoker = true` を付け、呼び出したユーザーの権限と RLS で実行します。そのロールには、ビューと元テーブルの両方の権限が要ります。元テーブルへの `SELECT` は呼び出しに必要で、行の絞り込みは元テーブルの RLS が続けて行います。
 
 ```sql
 -- ✅ 呼び出したユーザーの権限で実行され、orders の RLS が効く
@@ -87,6 +93,10 @@ as
   select id, user_id, total, created_at
   from public.orders;
 
+-- ビューと元テーブルの両方に権限が要る
+grant select on table public.my_orders to authenticated;
+grant select on table public.orders to authenticated;
+
 -- 既存のビューに後から設定する場合
 alter view public.my_orders set (security_invoker = true);
 ```
@@ -95,19 +105,19 @@ Postgres 14 以前では、`anon` / `authenticated` からビューの権限を�
 
 ## security definer とは
 
-PostgreSQL の関数には、**中の SQL を誰の権限で実行するか**を決めるモードがあります。ビューの `security_invoker`（前節）と同じ発想で、関数版を覚えると整理しやすいです。
+PostgreSQL の関数には、**中の SQL を誰の権限で実行するか**を決めるモードがあります。関数の既定は `security invoker` です。Postgres 15 で追加された `security_invoker` はビューのオプションで、ビューの既定はオフ（所有者の権限）です。ビュー内の `current_user` や、ビューから呼ぶ関数は、ビューの `security_invoker` に関係なく呼び出し元のまま動きます。
 
 | モード | 中の SQL が動く権限 | テーブルへの RLS |
 | --- | --- | --- |
-| **`security invoker`**（Postgres 15 以降の既定） | **呼び出したユーザー**（例：`authenticated`） | そのユーザー向けのポリシーがかかる |
-| **`security definer`** | **関数の所有者**（マイグレーションなら多くは `postgres`） | 所有者の目で見える。所有者がテーブルオーナーだと RLS を通過し、行を広く読める |
+| **`security invoker`**（関数の既定） | **呼び出したユーザー**（例：`authenticated`） | そのユーザー向けのポリシーがかかる |
+| **`security definer`** | **関数の所有者**（マイグレーションなら多くは `postgres`） | 所有者が迂回できるとき、所有者の目で見える。Supabase の `postgres` は `bypassrls` を持つので行を広く読める |
 
 イメージです。
 
 - **invoker** — ユーザー本人が SQL を書いて実行しているのと同じ。GRANT と RLS の両方がそのユーザー基準。
-- **definer** — 関数の中だけ一時的に「作成者の帽子」をかぶる。呼び出し元に `memberships` の SELECT を GRANT していなくても、関数の中からは読めることがある。
+- **definer** — 関数の中だけ一時的に所有者の権限で動く。呼び出し元に `memberships` の SELECT を GRANT していなくても、関数の中からは読めることがある。所有者に RLS 迂回が無い、またはテーブルが `FORCE ROW LEVEL SECURITY` のときは、中でもポリシーが再評価される。
 
-RLS のポリシー式の中で、別テーブル（所属テーブルなど）を参照したいときに `security definer` を使うことがあります。invoker のままだと「ポリシー評価 → テーブル参照 → またポリシー評価」となり、**再帰や期待外の拒否**が起きやすいからです。definer にすると、関数の中だけ作成者の権限で所属行を読み、**`auth.uid()` などで呼び出し元を絞った結果**を返せます。
+RLS のポリシー式の中で、別テーブル（所属テーブルなど）を参照したいときに `security definer` を使うことがあります。invoker のままだと「ポリシー評価 → テーブル参照 → またポリシー評価」となり、**再帰や期待外の拒否**が起きやすいからです。definer にすると、関数の中だけ所有者の権限で所属行を読み、**`auth.uid()` などで呼び出し元を絞った結果**を返せます。
 
 一方で definer は**権限昇格の入口**になります。
 
@@ -135,6 +145,7 @@ as $$
 $$;
 
 revoke all on function private.org_role(uuid) from public;
+grant usage on schema private to authenticated;
 grant execute on function private.org_role(uuid) to authenticated;
 ```
 
@@ -155,7 +166,6 @@ grant execute on function public.leak_all_profiles() to authenticated;
 運用ルールは次のとおりです（toB の所属チェックの流れは次章）。
 
 - Data API で公開しないスキーマ（例：`private`）に置く。ダッシュボードの API 設定で `private` を公開スキーマに**追加しない**。
-- `execute` は必要なロールにだけ付与する（`revoke ... from public` を忘れない）。
-- definer の中でも、**`auth.uid()` や引数で「この操作を許すか」**を必ず確認する。作成者権限は「裏で参照するため」であって、無制限にデータを返すためではない。
+- `execute` は必要なロールにだけ付与する（`revoke ... from public` を忘れない）。ポリシーは呼び出し元として関数を実行するので、スキーマの `usage` もそのロールに付ける。
+- definer の中でも、**`auth.uid()` や引数で「この操作を許すか」**を必ず確認する。所有者権限は「裏で参照するため」であって、無制限にデータを返すためではない。
 - `set search_path = ''` を付け、テーブルは `public.memberships` のようにスキーマ名付きで参照する（search_path 乗っ取り対策）。
-
