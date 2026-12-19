@@ -4,7 +4,7 @@ title: "GRANT・ビュー・security definer"
 
 ## GRANT とは
 
-**GRANT** は PostgreSQL が持つ「誰（ロール）が、どのオブジェクトに、どの操作をしてよいか」を付与する SQL です。権限を外すのが **REVOKE** です。RLS のポリシー作成より前に、オブジェクト単位で通れるかどうかが決まります。
+**GRANT** は PostgreSQL が持つ「誰（ロール）が、どのオブジェクトに、どの操作をしてよいか」を付与する SQL です。権限を外すのが **REVOKE** です。クエリの実行時は、RLS で行を絞るより先に、オブジェクト単位で通れるかどうかが決まります。
 
 対象になるのは主に次のとおりです。
 
@@ -16,9 +16,9 @@ title: "GRANT・ビュー・security definer"
 
 Supabase からブラウザ経由で DB に届くリクエストは、だいたい次のロールになります（前提章の publishable key・JWT の説明と対応します）。
 
-- **`anon`** — 未ログイン、または JWT が付かないリクエスト
-- **`authenticated`** — ログイン後、ユーザーの JWT が付いたリクエスト
-- **`service_role`** — secret key 用。**RLS を迂回する**のでクライアントには載せない
+- **`anon`** — 未ログイン。ユーザーのアクセストークンが無い、または role が `anon` のままのリクエスト。publishable key（やレガシーの anon key）だけではこのロールになる。Auth の anonymous sign-in は `authenticated`
+- **`authenticated`** — ログイン後、ユーザーの JWT（アクセストークン）が付いたリクエスト
+- **`service_role`** — secret key 用。ユーザーの JWT が無いリクエストでは **RLS を迂回する**のでクライアントには載せない。secret key でもユーザーの JWT が付いていれば、そのユーザーの RLS で動く
 
 GRANT と RLS は別レイヤーです。両方そろって初めて意図どおり動きます。
 
@@ -47,9 +47,9 @@ grant execute on function private.org_role(uuid) to authenticated;
 
 ## GRANT を絞る（RLS とは別のレイヤー）
 
-既存のプロジェクトでは、`public` に作った新しいテーブルや関数に `anon` / `authenticated` / `service_role` への権限が自動で付きます。ダッシュボードの Data API 設定で新しいテーブルの自動公開をオフにすると、Data API が使う権限は外れます。次の権限は残ります。
+既存のプロジェクトでは、`public` に作った新しいテーブルや関数に `anon` / `authenticated` / `service_role` への権限が自動で付きます。プロジェクトの作成時期や Data API 設定で、この既定は変わります。ダッシュボードの Data API 設定で新しいテーブルの自動公開をオフにすると、Data API が使う権限は外れます。次の権限は残ります。
 
-- テーブルの `TRUNCATE` `REFERENCES` `TRIGGER` `MAINTAIN`（Postgres 17）
+- テーブルの `TRUNCATE` `REFERENCES` `TRIGGER` `MAINTAIN`（Postgres 17 以降）。`TRUNCATE` は RLS の対象外
 - シーケンスの `UPDATE`
 - 関数の `PUBLIC` への `EXECUTE`（どのロールからも呼べる既定）
 
@@ -71,7 +71,7 @@ alter default privileges for role postgres
 ```
 
 :::message alert
-最後の `revoke execute ... from public` は、他のスキーマで `postgres` が作る関数（RLS から呼ぶヘルパー関数など）にも効きます。それらの関数には、呼び出すロールへ `execute` を個別に付与しないとポリシーが失敗します。以後はテーブル、シーケンス、関数ごとに、必要な権限だけを明示的に GRANT してください。
+この手順は `postgres` が作るオブジェクトに効きます。別ロールでマイグレーションする場合は、そのロールの既定権限も同じように変えます。`supabase_admin` の既定権限は変更できません。最後の `revoke execute ... from public` は、他のスキーマで `postgres` が作る関数（RLS から呼ぶヘルパー関数など）にも効きます。それらの関数には、呼び出すロールへ `execute` を個別に付与しないとポリシーが失敗します。以後はテーブル、シーケンス、関数ごとに、必要な権限だけを明示的に GRANT してください。
 :::
 
 既存テーブルで、ブラウザから触らせたくないものは個別に剥奪します。
@@ -83,7 +83,7 @@ revoke all on table public.audit_logs from anon, authenticated;
 
 ## ビューは既定で所有者の権限で元テーブルを見る
 
-ビューは既定では、所有者の権限と所有者向けの RLS で元テーブルを評価します。Supabase のマイグレーションでは所有者が `postgres`（`bypassrls`）になることが多く、呼び出し元の RLS は適用されず、所有者として行が見えます。Postgres 15 以上では `security_invoker = true` を付け、呼び出したユーザーの権限と RLS で実行します。そのロールには、ビューと元テーブルの両方の権限が要ります。元テーブルへの `SELECT` は呼び出しに必要で、行の絞り込みは元テーブルの RLS が行います。
+ビューは既定では、所有者の権限で元テーブルを評価します。所有者が `bypassrls` を持たず、元テーブルの所有者でもないときは、その所有者に掛かる RLS で行が絞られます。テーブル所有者は、`FORCE ROW LEVEL SECURITY` が無いと RLS を迂回します。Supabase のマイグレーションでは所有者が `postgres`（`bypassrls`）になることが多く、呼び出し元の RLS も掛からず、所有者として行が見えます。Postgres 15 以上では `security_invoker = true` を付け、呼び出したユーザーの権限と RLS で実行します。そのロールには、ビューと元テーブルの両方の権限が要ります。元テーブルへの `SELECT` は呼び出しに必要で、行の絞り込みは元テーブルの RLS が行います。
 
 ```sql
 -- ✅ 呼び出したユーザーの権限で実行され、orders の RLS が効く
@@ -117,7 +117,7 @@ PostgreSQL の関数には、**中の SQL を誰の権限で実行するか**を
 イメージです。
 
 - **invoker** — ユーザー本人が SQL を書いて実行しているのと同じ。GRANT と RLS の両方がそのユーザー基準。
-- **definer** — 関数の中だけ一時的に所有者の権限で動く。呼び出し元に `memberships` の SELECT を GRANT していなくても、関数の中からは読めることがある。所有者に RLS 迂回が無い、またはテーブルが `FORCE ROW LEVEL SECURITY` のときは、中でもポリシーが再評価される。
+- **definer** — 関数の中だけ一時的に所有者の権限で動く。呼び出し元に `memberships` の SELECT を GRANT していなくても、関数の中からは読めることがある。関数の所有者が `bypassrls` を持つと、テーブルに `FORCE ROW LEVEL SECURITY` を付けても中ではポリシーが掛からない。所有者が `bypassrls` を持たない場合は、テーブル所有者でないか、`FORCE ROW LEVEL SECURITY` が付いているときに、中でもポリシーが再評価される。
 
 RLS のポリシー式から別テーブル（所属テーブルなど）を見るとき、`security definer` を使うことがあります。invoker のままだと、再帰や、エラーにならない 0 件が起きやすいです。
 
@@ -153,11 +153,11 @@ using (
 );
 ```
 
-Alice が「予算」を読むと、`documents` のポリシーが `memberships` を読み、そのポリシーが再び `documents` を読みます。PostgreSQL は `infinite recursion detected in policy for relation "documents"` で止めます。判定を `security invoker` の関数に移しても、中の `select` は Alice の RLS のままなので、同じ輪が残ります。
+Alice が「予算」を読むと、`documents` のポリシーが `memberships` を読み、そのポリシーが再び `documents` を読みます。PostgreSQL は `infinite recursion detected in policy for relation` で止めます。メッセージに出る relation 名は、問い合わせた `documents` とは限らず、輪の途中の `memberships` になることもあります。判定を `security invoker` の関数に移しても、中の `select` は Alice の RLS のままなので、同じ輪が残ります。
 
 再帰しないポリシーでも、判定に使う行が隠れると 0 件になります。`memberships` が「自分かつ `admin` の行だけ見える」だと、Alice は `member` なので所属行が落ち、`exists` は false です。行はあるのに、クライアントにはエラーではなく 0 件が返ります。
 
-`security definer` にすると、関数の中だけ所有者（多くは `postgres`）の権限で `memberships` を読み、そのテーブルのポリシーは評価されません。`auth.uid()` は Alice のままなので、次の `private.org_role` で呼び出し元の所属だけに絞れます。文書側のポリシーが `private.org_role(org_id) is not null` なら、「予算」が返ります。`org_role` が返すのは role の文字列で、文書の行そのものではありません。ブラウザから `memberships` を直接 `select` したときの RLS はそのままです。
+`security definer` にすると、関数の中だけ所有者（多くは `postgres`）の権限で `memberships` を読みます。`postgres` は `bypassrls` を持つので、そのテーブルのポリシーは評価されません。`auth.uid()` は Alice のままなので、次の `private.org_role` で呼び出し元の所属だけに絞れます。文書側のポリシーが `private.org_role(org_id) is not null` なら、「予算」が返ります。`org_role` が返すのは role の文字列で、文書の行そのものではありません。ブラウザから `memberships` を直接 `select` したときの RLS はそのままです。
 
 安全に使うときの最低ラインは次のとおりです。
 
@@ -198,7 +198,7 @@ security definer
 as $$ select * from public.profiles; $$;
 
 grant execute on function public.leak_all_profiles() to authenticated;
--- → JWT を持つユーザーなら誰でも全行取得できます
+-- → ログインユーザーなら誰でも全行取得できます
 ```
 
 ## 運用時に確認すること
