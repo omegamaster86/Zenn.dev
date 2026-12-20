@@ -4,34 +4,34 @@ title: "GRANT・ビュー・security definer"
 
 ## GRANT とは
 
-**GRANT** は PostgreSQL が持つ「誰（ロール）が、どのオブジェクトに、どの操作をしてよいか」を付与する SQL です。権限を外すのが **REVOKE** です。クエリの実行時は、RLS で行を絞るより先に、オブジェクト単位で通れるかどうかが決まります。
+GRANT は、PostgreSQL で「誰（ロール）が、どのオブジェクトに、どの操作をしてよいか」を付ける SQL です。権限を外すのが REVOKE です。クエリを実行するときは、RLS で行を絞るより先に、そのオブジェクトへ届くかどうかが決まります。
 
 対象になるのは主に次のとおりです。
 
-| 種類 | よく使う権限 | 意味（ざっくり） |
+| 種類 | よく使う権限 | 意味 |
 | --- | --- | --- |
 | テーブル・ビュー | `SELECT` `INSERT` `UPDATE` `DELETE` | 行の読み書き |
 | シーケンス | `USAGE` `SELECT` `UPDATE` | シリアル列の採番 |
 | 関数 | `EXECUTE` | RPC や RLS からの呼び出し |
 
-Supabase からブラウザ経由で DB に届くリクエストは、だいたい次のロールになります（前提章の publishable key・JWT の説明と対応します）。
+Supabase からブラウザ経由で DB に届くリクエストは、だいたい次のロールになります。前提章の publishable key・JWT の説明と対応しています。
 
-- **`anon`** — 未ログイン。ユーザーのアクセストークンが無い、または role が `anon` のままのリクエスト。publishable key（やレガシーの anon key）だけではこのロールになる。Auth の anonymous sign-in は `authenticated`
-- **`authenticated`** — ログイン後、ユーザーの JWT（アクセストークン）が付いたリクエスト
-- **`service_role`** — secret key 用。ユーザーの JWT が無いリクエストでは **RLS を迂回する**のでクライアントには載せない。secret key でもユーザーの JWT が付いていれば、そのユーザーの RLS で動く
+- `anon` — 未ログイン。ユーザーのアクセストークンが無い、または role が `anon` のままのリクエスト。publishable key（やレガシーの anon key）だけではこのロールになる。Auth の anonymous sign-in は `authenticated`
+- `authenticated` — ログイン後、ユーザーの JWT（アクセストークン）が付いたリクエスト
+- `service_role` — secret key 用。ユーザーの JWT が無いリクエストでは RLS を迂回するので、クライアントには載せない。secret key でもユーザーの JWT が付いていれば、そのユーザーの RLS で動く
 
-GRANT と RLS は別レイヤーです。両方そろって初めて意図どおり動きます。
+GRANT と RLS は別の層です。両方そろって初めて、意図どおり動きます。
 
-| レイヤー | 決めること |
+| 層 | 決めること |
 | --- | --- |
-| GRANT / REVOKE | そのロールがテーブル・ビュー・関数に**到達できるか**、**どの操作**ができるか |
-| RLS（ポリシー） | 到達できたうえで、**どの行**に触れるか |
+| GRANT / REVOKE | そのロールがテーブル・ビュー・関数に届くか、どの操作ができるか |
+| RLS（ポリシー） | 届いたうえで、どの行に触れるか |
 
-混同しやすいパターンは次のとおりです。
+混同しやすいのは、だいたい次の3つです。
 
 - GRANT はあるが RLS で行が絞られる → 権限はあるのに 0 行（正常）
-- RLS は正しいが GRANT が無い → オブジェクト自体に到達できずエラー
-- RLS を有効にしたがポリシーが無い → デフォルト拒否（前章参照）
+- RLS は正しいが GRANT が無い → オブジェクト自体に届かずエラー
+- RLS を有効にしたがポリシーが無い → デフォルト拒否（前章）
 
 明示的に付ける例です。
 
@@ -43,11 +43,11 @@ grant select on table public.profiles to authenticated;
 grant execute on function private.org_role(uuid) to authenticated;
 ```
 
-方針は **必要なロールに、必要な操作だけ** です。特に `public` スキーマは Data API の公開対象になりやすいので、まず権限を絞り、RLS で行を守る順で考えます。
+方針は、必要なロールに、必要な操作だけです。特に `public` スキーマは Data API の公開対象になりやすいので、まず権限を絞り、そのあと RLS で行を守る順で考えます。
 
-## GRANT を絞る（RLS とは別のレイヤー）
+## GRANT を絞る（RLS とは別の層）
 
-既存のプロジェクトでは、`public` に作った新しいテーブルや関数に `anon` / `authenticated` / `service_role` への権限が自動で付きます。プロジェクトの作成時期や Data API 設定で、この既定は変わります。ダッシュボードの Data API 設定で新しいテーブルの自動公開をオフにすると、Data API が使う権限は外れます。次の権限は残ります。
+既存のプロジェクトでは、`public` に作った新しいテーブルや関数に、`anon` / `authenticated` / `service_role` への権限が自動で付きます。プロジェクトの作成時期や Data API 設定で、この既定は変わります。ダッシュボードの Data API 設定で新しいテーブルの自動公開をオフにすると、Data API が使う権限は外れます。次の権限は残ります。
 
 - テーブルの `TRUNCATE` `REFERENCES` `TRIGGER` `MAINTAIN`（Postgres 17 以降）。`TRUNCATE` は RLS の対象外
 - シーケンスの `UPDATE`
@@ -83,7 +83,9 @@ revoke all on table public.audit_logs from anon, authenticated;
 
 ## ビューは既定で所有者の権限で元テーブルを見る
 
-ビューは既定では、所有者の権限で元テーブルを評価します。所有者が `bypassrls` を持たず、元テーブルの所有者でもないときは、その所有者に掛かる RLS で行が絞られます。テーブル所有者は、`FORCE ROW LEVEL SECURITY` が無いと RLS を迂回します。Supabase のマイグレーションでは所有者が `postgres`（`bypassrls`）になることが多く、呼び出し元の RLS も掛からず、所有者として行が見えます。Postgres 15 以上では `security_invoker = true` を付け、呼び出したユーザーの権限と RLS で実行します。そのロールには、ビューと元テーブルの両方の権限が要ります。元テーブルへの `SELECT` は呼び出しに必要で、行の絞り込みは元テーブルの RLS が行います。
+ビューは既定では、所有者の権限で元テーブルを評価します。所有者が `bypassrls` を持たず、元テーブルの所有者でもないときは、その所有者に掛かる RLS で行が絞られます。テーブル所有者は、`FORCE ROW LEVEL SECURITY` が無いと RLS を迂回します。
+
+Supabase のマイグレーションでは、所有者が `postgres`（`bypassrls`）になることが多いです。その場合、呼び出し元の RLS も掛からず、所有者として行が見えます。Postgres 15 以上では `security_invoker = true` を付け、呼び出したユーザーの権限と RLS で実行します。そのロールには、ビューと元テーブルの両方の権限が要ります。元テーブルへの `SELECT` は呼び出しに必要で、行の絞り込みは元テーブルの RLS が行います。
 
 ```sql
 -- ✅ 呼び出したユーザーの権限で実行され、orders の RLS が効く
@@ -107,17 +109,17 @@ Postgres 14 以前では、`anon` / `authenticated` からビューの権限を�
 
 ## security definer とは
 
-PostgreSQL の関数には、**中の SQL を誰の権限で実行するか**を決めるモードがあります。関数の既定は `security invoker` です。
+PostgreSQL の関数には、中の SQL を誰の権限で実行するかを決めるモードがあります。関数の既定は `security invoker` です。
 
 | モード | 中の SQL が動く権限 | テーブルへの RLS |
 | --- | --- | --- |
-| **`security invoker`**（関数の既定） | **呼び出したユーザー**（例：`authenticated`） | そのユーザー向けのポリシーがかかる |
-| **`security definer`** | **関数の所有者**（マイグレーションなら多くは `postgres`） | 所有者が迂回できるとき、所有者の目で見える。Supabase の `postgres` は `bypassrls` を持つので行を広く読める |
+| `security invoker`（関数の既定） | 呼び出したユーザー（例：`authenticated`） | そのユーザー向けのポリシーがかかる |
+| `security definer` | 関数の所有者（マイグレーションなら多くは `postgres`） | 所有者が迂回できるとき、所有者の目で見える。Supabase の `postgres` は `bypassrls` を持つので行を広く読める |
 
-イメージです。
+ざっくり言うと、こうです。
 
-- **invoker** — ユーザー本人が SQL を書いて実行しているのと同じ。GRANT と RLS の両方がそのユーザー基準。
-- **definer** — 関数の中だけ一時的に所有者の権限で動く。呼び出し元に `memberships` の SELECT を GRANT していなくても、関数の中からは読めることがある。関数の所有者が `bypassrls` を持つと、テーブルに `FORCE ROW LEVEL SECURITY` を付けても中ではポリシーが掛からない。所有者が `bypassrls` を持たない場合は、テーブル所有者でないか、`FORCE ROW LEVEL SECURITY` が付いているときに、中でもポリシーが再評価される。
+- invoker — ユーザー本人が SQL を書いて実行しているのと同じ。GRANT と RLS の両方がそのユーザー基準
+- definer — 関数の中だけ、一時的に所有者の権限で動く。呼び出し元に `memberships` の SELECT を GRANT していなくても、関数の中からは読めることがある。関数の所有者が `bypassrls` を持つと、テーブルに `FORCE ROW LEVEL SECURITY` を付けても中ではポリシーが掛からない。所有者が `bypassrls` を持たない場合は、テーブル所有者でないか、`FORCE ROW LEVEL SECURITY` が付いているときに、中でもポリシーが再評価される
 
 RLS のポリシー式から別テーブル（所属テーブルなど）を見るとき、`security definer` を使うことがあります。invoker のままだと、再帰や、エラーにならない 0 件が起きやすいです。
 
@@ -183,11 +185,11 @@ grant usage on schema private to authenticated;
 grant execute on function private.org_role(uuid) to authenticated;
 ```
 
-一方で definer は**権限昇格の入口**になります。
+一方で、definer は権限昇格の入口にもなります。
 
-- 関数には行がないので、RLS は**関数本体**にはかからない。
-- `public` に置き `grant execute ... to authenticated` すると、ブラウザから **Data API の RPC** でログインユーザーなら誰でも呼べる。
-- 関数の中で `auth.uid()` を確認せずに秘密の行を返すと、RLS で守っていたデータが一気に漏れる。
+- 関数には行がないので、RLS は関数本体にはかからない
+- `public` に置き `grant execute ... to authenticated` すると、ブラウザから Data API の RPC で、ログインユーザーなら誰でも呼べる
+- 関数の中で `auth.uid()` を確認せずに秘密の行を返すと、RLS で守っていたデータが一気に漏れる
 
 ```sql
 -- ❌ public に definer を置き、中身で呼び出し元を検証しない
@@ -203,15 +205,13 @@ grant execute on function public.leak_all_profiles() to authenticated;
 
 ## 運用時に確認すること
 
-次の4点を確認します（toB の所属チェックの流れは次章）。
+次の4点を確認します。toB の所属チェックの流れは次章です。
 
-- 関数は `private` に置く。ダッシュボードの API 設定で `private` を公開スキーマに**追加しない**。
-- ポリシーは呼び出し元の権限で関数を実行する。`execute` とスキーマの `usage` を、そのロールに付ける。
-- 所有者権限は裏で参照するためにある。返す前に `auth.uid()` や引数で対象を絞る。
-- `set search_path = ''` を付け、テーブルは `public.memberships` のようにスキーマ名付きで書く（search_path 乗っ取り対策）。
+- 関数は `private` に置く。ダッシュボードの API 設定で `private` を公開スキーマに追加しない
+- ポリシーは呼び出し元の権限で関数を実行する。`execute` とスキーマの `usage` を、そのロールに付ける
+- 所有者権限は裏で参照するためにある。返す前に `auth.uid()` や引数で対象を絞る
+- `set search_path = ''` を付け、テーブルは `public.memberships` のようにスキーマ名付きで書く（search_path 乗っ取り対策）
 
 ## 参考リンク
 
 - [Supabase: Securing your API](https://supabase.com/docs/guides/api/securing-your-api)
-
-

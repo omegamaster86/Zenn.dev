@@ -4,7 +4,7 @@ title: "toB（membership）と MFA"
 
 ## toB：所属（membership）テーブルで企業単位に分離する
 
-マルチテナントでは、「リクエストに含まれる企業 ID」ではなく、所属テーブル上の所属と役割を認可の根拠にします。所属と役割を JWT に載せると、トークンが更新されるまで古い役割が残ります。後述の `private.org_role` は毎回 `memberships` を読むので、所属を外したあとの次の問い合わせから拒否できます。セッション失効後も発行済み JWT が期限まで残る話は、「乗っ取り・セッション・ログと運用」の章です。
+マルチテナントでは、リクエストに含まれる企業 ID ではなく、所属テーブル上の所属と役割を認可の根拠にします。所属と役割を JWT に載せると、トークンが更新されるまで古い役割が残ります。後述の `private.org_role` は毎回 `memberships` を読むので、所属を外したあとの次の問い合わせから拒否できます。セッション失効後も発行済み JWT が期限まで残る話は、「乗っ取り・セッション・ログと運用」の章です。
 
 この章の例では、次のテーブルを使います。新規に作る場合の定義です。既存テーブルがある場合は、RLS、GRANT、ポリシーを同じ方針に合わせてください。`organizations` と `projects` も RLS を有効にします。前章の手順で既定権限を外している前提なので、必要な操作だけ GRANT します。`anon` には付けません。
 
@@ -84,7 +84,7 @@ using (private.org_role(org_id) in ('owner', 'admin'))
 with check (private.org_role(org_id) in ('owner', 'admin'));
 ```
 
-`private` スキーマは Data API の公開スキーマに追加しないでください。ヘルパー関数を `security definer` にしているのは、判定に使う所属行が呼び出し元の RLS で隠れても、関数の中では所有者権限で `memberships` を読むためです。今の `memberships` ポリシーは本人の行を見せますが、あとから「admin の行だけ見える」などに変えると、invoker のままでは member の所属判定が 0 件になります。関数は返す前に `auth.uid()` で呼び出し元だけに絞ります。仕組みと再帰の例は「GRANT・ビュー・security definer」の章です。
+`private` スキーマは、Data API の公開スキーマに追加しないでください。ヘルパー関数を `security definer` にしているのは、判定に使う所属行が呼び出し元の RLS で隠れても、関数の中では所有者権限で `memberships` を読むためです。今の `memberships` ポリシーは本人の行を見せますが、あとから「admin の行だけ見える」などに変えると、invoker のままでは member の所属判定が 0 件になります。関数は返す前に `auth.uid()` で呼び出し元だけに絞ります。仕組みと再帰の例は「GRANT・ビュー・security definer」の章です。
 
 `projects` の UPDATE では、`using` が更新前の行、`with check` が更新後の行を見ます。移行先の企業で `owner` / `admin` でなければ、`org_id` の付け替えは `with check` 違反で失敗します。移行先でも同じ役割なら、付け替えは通ります。
 
@@ -110,9 +110,9 @@ with check (private.org_role(org_id) in ('owner', 'admin'));
 
 ## 重要なテーブルは MFA（aal2）を要求する
 
-パスワードだけでログインしたセッションの JWT では、`aal` クレームは `aal1` です。MFA を済ませたセッションでは `aal2` が入ります。`as restrictive` のポリシーにすると、他の許可ポリシーがあっても MFA 未完了のアクセスを拒否できます。
+パスワードだけでログインしたセッションの JWT では、`aal` クレームは `aal1` です。MFA を済ませたセッションでは `aal2` が入ります。`as restrictive` のポリシーにすると、他の許可ポリシーがあっても、MFA 未完了のアクセスを拒否できます。
 
-アプリ画面で MFA を促すだけでは足りません。前提章のとおり、ブラウザは Data API を直接呼べます。強制は DB の restrictive ポリシーで行います。登録とチャレンジの手順は [Supabase の MFA](https://supabase.com/docs/guides/auth/auth-mfa) を参照してください。
+アプリ画面で MFA を促すだけでは足りません。前提章のとおり、ブラウザは Data API を直接呼べます。強制は DB の restrictive ポリシーで行います。登録とチャレンジの手順は [Supabase の MFA](https://supabase.com/docs/guides/auth/auth-mfa) を見てください。
 
 次の例では、`admin_settings` をその企業の owner / admin だけが読めるようにし、さらに `aal2` を要求します。
 
@@ -140,7 +140,7 @@ to authenticated
 using ((select auth.jwt() ->> 'aal') = 'aal2');
 ```
 
-restrictive ポリシーは「絞る」だけで、単体ではアクセスを許可しません。上の permissive な SELECT ポリシーと組み合わせて初めて、誰が触れるかが決まります。`FOR` を省略した restrictive ポリシーは、そのテーブルの全操作に掛かります。`with check` を省略すると、`using` が INSERT と UPDATE の検査にも使われます。
+restrictive ポリシーは絞るだけで、単体ではアクセスを許可しません。上の permissive な SELECT ポリシーと組み合わせて初めて、誰が触れるかが決まります。`FOR` を省略した restrictive ポリシーは、そのテーブルの全操作に掛かります。`with check` を省略すると、`using` が INSERT と UPDATE の検査にも使われます。
 
 この例での結果は次のとおりです。
 
@@ -156,5 +156,3 @@ restrictive ポリシーは「絞る」だけで、単体ではアクセスを�
 ## 参考リンク
 
 - [Supabase: Multi-factor authentication](https://supabase.com/docs/guides/auth/auth-mfa)
-
-

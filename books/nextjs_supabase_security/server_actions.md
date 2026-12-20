@@ -4,7 +4,7 @@ title: "Server Action とサーバー集約"
 
 ## Server Action ごとに認証・認可を再確認する
 
-Server Action は直接 POST で呼べるため、**各アクションの中で**認証と、対象リソースへの権限（認可）を確認します。返り値も必要最小限に絞ります。
+Server Action は直接 POST で呼べるので、各アクションの中で認証と、対象リソースへの権限（認可）を確認します。返り値も必要最小限に絞ります。
 
 まず、`@supabase/ssr` でサーバー用のクライアントを作ります。
 
@@ -41,7 +41,7 @@ export async function createClient() {
 }
 ```
 
-Server Action の例です（入力検証に zod を使っています）。
+Server Action の例です。入力検証には zod を使っています。
 
 ```ts
 // app/projects/actions.ts
@@ -102,19 +102,21 @@ export async function renameProject(input: unknown) {
 }
 ```
 
-- `getSession()` は Cookie から読むだけで再検証しないため、サーバー側の認可には使わない。
-- ページやユーザーデータの保護では、署名を検証する `getClaims()` を使う。
-- Server Action のように、Auth サーバー上の最新のユーザー情報やセッションの有効性まで確認したいときは `getUser()` を使う（ネットワーク呼び出しが発生する）。
-- UPDATE のあと `.select()` で更新行を確認する。RLS で 0 件になったときはエラーにならないことがある。戻り値を取るには SELECT ポリシーが必要（RLS 章参照）。
+- `getSession()` は Cookie から読むだけで再検証しないので、サーバー側の認可には使わない
+- ページやユーザーデータの保護では、署名を検証する `getClaims()` を使う
+- Server Action のように、Auth サーバー上の最新のユーザー情報やセッションの有効性まで確認したいときは `getUser()` を使う（ネットワーク呼び出しが発生する）
+- UPDATE のあと `.select()` で更新行を確認する。RLS で 0 件になったときはエラーにならないことがある。戻り値を取るには SELECT ポリシーが必要（RLS 章）
 
 ## ユーザーの JWT で呼ぶだけでは「集約」にならない
 
 上の例はユーザーの JWT で Supabase を呼んでいるので、ブラウザも同じ JWT で同じテーブルを直接読み書きできます。アクション内のチェックは多層防御として有効ですが、「この操作はサーバー経由でしかできない」状態にはなっていません。
 
-他者データの参照、一括エクスポート、権限変更、決済などの重要操作を本当にサーバーへ集約するには、**ブラウザのロールからそのテーブル・関数に届かないよう DB 側の権限を絞る**必要があります。
+他者データの参照、一括エクスポート、権限変更、決済などの重要操作を本当にサーバーへ集約するには、ブラウザのロールからそのテーブル・関数に届かないよう、DB 側の権限を絞る必要があります。
 
-- 公開スキーマに置いたまま `anon` / `authenticated` の権限を剥奪し、サーバーからは secret key（`service_role`）でアクセスする。
-- または Data API で公開しないスキーマに置き、サーバーから Postgres に直接接続（ORM など）してアクセスする。公開しないスキーマは secret key を使っても Data API からは届かない点に注意。
+やり方は、だいたい次の2つです。
+
+- 公開スキーマに置いたまま `anon` / `authenticated` の権限を剥奪し、サーバーからは secret key（`service_role`）でアクセスする
+- または Data API で公開しないスキーマに置き、サーバーから Postgres に直接接続（ORM など）してアクセスする。公開しないスキーマは、secret key を使っても Data API からは届かない点に注意
 
 ```sql
 -- org_reports はブラウザからは一切読めない。サーバー（service_role）だけが読む
@@ -128,7 +130,7 @@ revoke all on table public.audit_logs from anon, authenticated;
 grant insert on table public.audit_logs to service_role;
 ```
 
-GRANT を外したあとでも RLS は有効にしておきます。あとから `authenticated` へ権限が戻っても、ポリシーが無ければ行は返りません。`service_role` は RLS を迂回するので、アクション側の認可と `org_id` の絞り込みが必要です。
+GRANT を外したあとでも、RLS は有効にしておきます。あとから `authenticated` へ権限が戻っても、ポリシーが無ければ行は返りません。`service_role` は RLS を迂回するので、アクション側の認可と `org_id` の絞り込みが必要です。
 
 ```ts
 // app/reports/actions.ts
@@ -192,13 +194,9 @@ export async function exportOrgReports(input: unknown) {
 
 ## Data API を使わないなら無効化する
 
-アプリが Supabase のクライアントライブラリや REST / GraphQL のデータエンドポイントを使わない（サーバーから Postgres に直接つなぐだけ、など）なら、ダッシュボードで Data API 自体を無効化できます。無効化すると、GRANT や RLS の設定に関係なく自動生成の REST エンドポイントは応答しなくなります。
+アプリが Supabase のクライアントライブラリや REST / GraphQL のデータエンドポイントを使わない（サーバーから Postgres に直接つなぐだけ、など）なら、ダッシュボードで Data API 自体を無効化できます。無効化すると、GRANT や RLS の設定に関係なく、自動生成の REST エンドポイントは応答しなくなります。
 
 ## 参考リンク
 
 - [Supabase: Creating a Supabase client for SSR](https://supabase.com/docs/guides/auth/server-side/nextjs)
 - [Next.js: Data security](https://nextjs.org/docs/app/guides/data-security)
-
-
-
-

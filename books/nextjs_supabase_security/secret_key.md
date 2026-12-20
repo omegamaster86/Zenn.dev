@@ -2,19 +2,21 @@
 title: "secret key の扱い"
 ---
 
-secret key（`sb_secret_...`、旧 `service_role` キー）は、**ユーザーの JWT（アクセストークン）が無いリクエスト**で RLS を迂回します。JWT が付いていると、secret key で初期化したクライアントでも、そのユーザーの RLS で動きます。迂回するのは RLS で、`service_role` への GRANT が無い操作は権限エラーになります。仕組みの詳細は「GRANT・ビュー・security definer」の章です。
+secret key（`sb_secret_...`、旧 `service_role` キー）は、ユーザーの JWT（アクセストークン）が無いリクエストで RLS を迂回します。JWT が付いていると、secret key で初期化したクライアントでも、そのユーザーの RLS で動きます。迂回するのは RLS で、`service_role` への GRANT が無い操作は権限エラーになります。仕組みの詳細は「GRANT・ビュー・security definer」の章です。
 
-ユーザー操作では、publishable key とユーザーの JWT のクライアントを使います。secret key に JWT を載せて RLS が効くことを期待する使い方はしません。
+ユーザー操作では、publishable key とユーザーの JWT のクライアントを使います。secret key に JWT を載せて、RLS が効くことを期待する使い方はしません。
 
 ## 置いてはいけない場所
 
-- ブラウザ、モバイルアプリ、ソース管理、`NEXT_PUBLIC_` 付きの環境変数には絶対に置かない（`NEXT_PUBLIC_` はブラウザ向けのバンドルに埋め込まれる）。
+ブラウザ、モバイルアプリ、ソース管理、`NEXT_PUBLIC_` 付きの環境変数には置かないでください。`NEXT_PUBLIC_` は、ブラウザ向けのバンドルに埋め込まれます。
 
 ## サーバーでの使い方
 
-- サーバー側でも安易に使わない。ユーザー操作はユーザーの JWT と publishable key のクライアントで実行して RLS を効かせ、secret key は管理処理・バッチ・後述のサーバー集約など、自前で認可チェックを行う箇所に限定する。
-- バックエンドの単位（Next.js のサーバー、バッチ、Edge Function など）ごとに別の secret key を使い、漏えい時はそのキーだけローテーションできるようにする。
-- secret key を使うモジュールは `import 'server-only'` で保護し、`process.env` の参照を1か所（DAL など）に閉じ込める。
+サーバー側でも、安易には使いません。ユーザー操作はユーザーの JWT と publishable key のクライアントで実行して RLS を効かせ、secret key は管理処理・バッチ・後述のサーバー集約など、自前で認可チェックを行う箇所に限定します。
+
+バックエンドの単位（Next.js のサーバー、バッチ、Edge Function など）ごとに別の secret key を使い、漏えい時はそのキーだけローテーションできるようにします。
+
+secret key を使うモジュールは `import 'server-only'` で保護し、`process.env` の参照を1か所（DAL など）に閉じ込めます。
 
 ```ts
 // lib/supabase/admin.ts
@@ -40,7 +42,7 @@ export function createAdminClient() {
 
 ## 漏えいしたとき
 
-secret key をブラウザから使うと HTTP 401 になることがあります。curl などブラウザ以外のツールからは使えるので、漏えい対策は鍵を公開しないことと、漏えい後のローテーションです。漏えいに気づいたら、まず原因を直し、そのあと該当キーをローテーションします。手順は [Rotate a leaked API key](https://supabase.com/docs/guides/security/rotate-leaked-api-keys) を参照してください。
+secret key をブラウザから使うと HTTP 401 になることがあります。curl などブラウザ以外のツールからは使えるので、漏えい対策は鍵を公開しないことと、漏えい後のローテーションです。漏えいに気づいたら、まず原因を直し、そのあと該当キーをローテーションします。手順は [Rotate a leaked API key](https://supabase.com/docs/guides/security/rotate-leaked-api-keys) を見てください。
 
 publishable key と secret key を新しく作っても、旧 `anon` / `service_role` キーはダッシュボードで無効化するまで使えます。移行後は旧キーを無効化します。
 
@@ -48,5 +50,3 @@ publishable key と secret key を新しく作っても、旧 `anon` / `service_
 
 - [Supabase: API keys](https://supabase.com/docs/guides/api/api-keys)
 - [Supabase: Rotate a leaked API key](https://supabase.com/docs/guides/security/rotate-leaked-api-keys)
-
-
