@@ -194,4 +194,11 @@ export async function exportOrgReports(input: unknown) {
 
 アプリが Supabase のクライアントライブラリや REST / GraphQL のデータエンドポイントを使わない（サーバーから Postgres に直接つなぐだけ、など）なら、ダッシュボードで Data API 自体を無効化できます。無効化すると、GRANT や RLS の設定に関係なく自動生成の REST エンドポイントは応答しなくなります。
 
+## 参考リンク
+
+- [Supabase: Creating a Supabase client for SSR](https://supabase.com/docs/guides/auth/server-side/nextjs)
+- [Next.js: Data security](https://nextjs.org/docs/app/guides/data-security)
+
+
+
 

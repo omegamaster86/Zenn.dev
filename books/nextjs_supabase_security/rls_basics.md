@@ -53,3 +53,10 @@ with check ((select auth.uid()) = user_id);
 - 全テーブルを同じ `auth.uid()` パターンで済ませず、実際のアクセスモデル（本人だけ、同じ企業のメンバー、公開など）に合わせて書く。
 - INSERT・UPDATE の戻り値（`.select()` や `RETURNING`）をクライアントに返すには、参照用の SELECT ポリシーが必要です。UPDATE で SELECT ポリシーが無いと、エラーにならず 0 件のままなのでテストで気づきにくいです。INSERT は行が入ったうえで、SELECT ポリシーが無いと返り値だけが空になります。他人の `user_id` への書き込みなど、`with check` 違反はエラー（`42501`）になります。
 - Storage は `storage.objects` へのポリシーで制御します。条件には `bucket_id` を入れ、対象のバケットだけに限定します。upsert には INSERT＋SELECT＋UPDATE が必要です。public バケットの公開 URL と、作成済みの signed URL 経由のダウンロードは、RLS の対象外です。
+
+## 参考リンク
+
+- [Supabase: Row Level Security](https://supabase.com/docs/guides/database/postgres/row-level-security)
+- [Supabase: Storage access control](https://supabase.com/docs/guides/storage/security/access-control)
+
+

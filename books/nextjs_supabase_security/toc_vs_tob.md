@@ -27,3 +27,12 @@ toC / toB 共通：
 
 - **`user_metadata`（`raw_user_meta_data`）はユーザー自身が編集できるため認可に使わない**。変化が少ない単一ロールなどを JWT に載せる必要があるときは、ユーザーが編集できない `app_metadata` を使う。JWT のクレームはトークンが更新されるまで古い可能性がある（「RLS と Storage ポリシー」の章参照）。
 - 最終的には toC / toB というラベルではなく、**扱うデータの機密性と漏えい時の影響**で対策の強さを選ぶ。
+
+## 参考リンク
+
+- [Supabase: SAML SSO](https://supabase.com/docs/guides/auth/enterprise-sso/auth-sso-saml)
+- [Supabase: CAPTCHA protection](https://supabase.com/docs/guides/auth/auth-captcha)
+- [Supabase: Auth rate limits](https://supabase.com/docs/guides/auth/rate-limits)
+- [Supabase: Multi-factor authentication](https://supabase.com/docs/guides/auth/auth-mfa)
+
+

@@ -152,3 +152,9 @@ restrictive ポリシーは「絞る」だけで、単体ではアクセスを�
 | `admin_settings` を UPDATE | この例では UPDATE の許可ポリシーが無い | 0 件。行は変わらない |
 
 同じ restrictive ポリシーは、パスワードだけのセッションから触らせたくない他のテーブルにも付けられます。
+
+## 参考リンク
+
+- [Supabase: Multi-factor authentication](https://supabase.com/docs/guides/auth/auth-mfa)
+
+

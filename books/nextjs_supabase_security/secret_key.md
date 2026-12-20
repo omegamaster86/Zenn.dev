@@ -43,3 +43,10 @@ export function createAdminClient() {
 secret key をブラウザから使うと HTTP 401 になることがあります。curl などブラウザ以外のツールからは使えるので、漏えい対策は鍵を公開しないことと、漏えい後のローテーションです。漏えいに気づいたら、まず原因を直し、そのあと該当キーをローテーションします。手順は [Rotate a leaked API key](https://supabase.com/docs/guides/security/rotate-leaked-api-keys) を参照してください。
 
 publishable key と secret key を新しく作っても、旧 `anon` / `service_role` キーはダッシュボードで無効化するまで使えます。移行後は旧キーを無効化します。
+
+## 参考リンク
+
+- [Supabase: API keys](https://supabase.com/docs/guides/api/api-keys)
+- [Supabase: Rotate a leaked API key](https://supabase.com/docs/guides/security/rotate-leaked-api-keys)
+
+

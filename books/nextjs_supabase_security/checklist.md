@@ -1,5 +1,5 @@
 ---
-title: "チェックリスト・まとめ・参考リンク"
+title: "チェックリスト・まとめ"
 ---
 
 ## 最初にやること
@@ -38,24 +38,5 @@ title: "チェックリスト・まとめ・参考リンク"
 - WAF は Next.js の前、ネットワーク制限は Postgres とプーラーだけ、事前チェック関数は Data API だけ。それぞれ守れる範囲を把握して組み合わせる。
 - 乗っ取り・セッション失効・大量取得は RLS だけでは防げない。MFA、監査ログ、対応手順まで含めて準備する。
 
-## 参考リンク
 
-- [Supabase: API keys](https://supabase.com/docs/guides/api/api-keys)
-- [Supabase: Row Level Security](https://supabase.com/docs/guides/database/postgres/row-level-security)
-- [Supabase: Securing your API](https://supabase.com/docs/guides/api/securing-your-api)
-- [Supabase: Network Restrictions](https://supabase.com/docs/guides/platform/network-restrictions)
-- [Supabase: Storage access control](https://supabase.com/docs/guides/storage/security/access-control)
-- [Supabase: Creating a Supabase client for SSR](https://supabase.com/docs/guides/auth/server-side/nextjs)
-- [Supabase: Auth rate limits](https://supabase.com/docs/guides/auth/rate-limits)
-- [Supabase: CAPTCHA protection](https://supabase.com/docs/guides/auth/auth-captcha)
-- [Supabase: Multi-factor authentication](https://supabase.com/docs/guides/auth/auth-mfa)
-- [Supabase: User sessions](https://supabase.com/docs/guides/auth/sessions)
-- [Supabase: Auth audit logs](https://supabase.com/docs/guides/auth/audit-logs)
-- [Supabase: Log Drains](https://supabase.com/docs/guides/telemetry/log-drains)
-- [Supabase: SAML SSO](https://supabase.com/docs/guides/auth/enterprise-sso/auth-sso-saml)
-- [Supabase: Production security checklist](https://supabase.com/docs/guides/security/production-checklist)
-- [Supabase: Production checklist](https://supabase.com/docs/guides/deployment/going-into-prod)
-- [Supabase: Product security](https://supabase.com/docs/guides/security/product-security)
-- [Next.js: Data security](https://nextjs.org/docs/app/guides/data-security)
-- [Supabase pricing](https://supabase.com/pricing)
 

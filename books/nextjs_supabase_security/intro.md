@@ -29,3 +29,12 @@ Next.js と Supabase の組み合わせは手軽に本番まで持っていけ�
 **Supabase は publishable key でブラウザから直接 API を叩ける前提で設計し、DB 側（RLS・権限）を最後の砦にする。** その上で、Next.js 側の認証・認可、鍵の管理、ログと対応手順を重ねて多層で守ります。
 
 なお、ここに書いたことをやれば絶対に安全、というものではありません。「最低限ここまではやっておきたい」という線引きとして読んでください。
+
+## 参考リンク
+
+- [Supabase: Product security](https://supabase.com/docs/guides/security/product-security)
+- [Supabase: Production security checklist](https://supabase.com/docs/guides/security/production-checklist)
+- [Supabase: Production checklist](https://supabase.com/docs/guides/deployment/going-into-prod)
+- [Supabase pricing](https://supabase.com/pricing)
+
+

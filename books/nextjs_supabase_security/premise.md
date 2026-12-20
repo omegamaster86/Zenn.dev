@@ -21,3 +21,9 @@ Supabase のクライアントは、publishable key（anon key）を使ってブ
 - **ログイン後**: ブラウザのクライアントは publishable key に加えて **ユーザーの JWT（アクセストークン）** を載せる。API はその JWT を見て `authenticated` として扱い、RLS は `auth.uid()` など **トークン由来の identity** で行を絞る。
 - **未ログイン**: JWT が無い（または anon のままの）リクエストは `anon` ロール。ここで GRANT・RLS・Storage ポリシーが許した範囲だけが可能になる。
 - **secret key との違い**: secret key（旧 service_role）は RLS を迂回する。**ブラウザに載せる鍵の反対側**で、後述の「secret key の扱い」で扱う。
+
+## 参考リンク
+
+- [Supabase: API keys](https://supabase.com/docs/guides/api/api-keys)
+
+

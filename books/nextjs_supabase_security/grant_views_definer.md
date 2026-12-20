@@ -209,3 +209,9 @@ grant execute on function public.leak_all_profiles() to authenticated;
 - ポリシーは呼び出し元の権限で関数を実行する。`execute` とスキーマの `usage` を、そのロールに付ける。
 - 所有者権限は裏で参照するためにある。返す前に `auth.uid()` や引数で対象を絞る。
 - `set search_path = ''` を付け、テーブルは `public.memberships` のようにスキーマ名付きで書く（search_path 乗っ取り対策）。
+
+## 参考リンク
+
+- [Supabase: Securing your API](https://supabase.com/docs/guides/api/securing-your-api)
+
+

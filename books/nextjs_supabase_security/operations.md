@@ -39,3 +39,12 @@ title: "乗っ取り・セッション・ログと運用"
 - リポジトリと CI でシークレットスキャンを行い、秘密鍵の混入を検知する。
 - RLS と権限の自動テストを CI に入れる（チェックリスト章のケース）。Supabase の Security Advisor の指摘も確認する。
 - バックアップは破壊や障害からの**復旧**のための対策で、漏えいそのものは防がない。
+
+## 参考リンク
+
+- [Supabase: User sessions](https://supabase.com/docs/guides/auth/sessions)
+- [Supabase: Auth audit logs](https://supabase.com/docs/guides/auth/audit-logs)
+- [Supabase: Log Drains](https://supabase.com/docs/guides/telemetry/log-drains)
+- [Supabase pricing](https://supabase.com/pricing)
+
+

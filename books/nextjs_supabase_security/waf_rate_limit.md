@@ -48,3 +48,12 @@ notify pgrst, 'reload config';
   - `@supabase/ssr` の `setAll` が第2引数で渡す `Cache-Control` / `Expires` / `Pragma` を、Proxy でレスポンスに付ける。
   - CloudFront などは `Cache-Control` だけでは足りないことがある。キャッシュポリシーの Minimum TTL を 0 にするなど、CDN 側の設定も確認する。
 
+## 参考リンク
+
+- [Supabase: Securing your API](https://supabase.com/docs/guides/api/securing-your-api)
+- [Supabase: Network Restrictions](https://supabase.com/docs/guides/platform/network-restrictions)
+- [Supabase: Auth rate limits](https://supabase.com/docs/guides/auth/rate-limits)
+- [Supabase: CAPTCHA protection](https://supabase.com/docs/guides/auth/auth-captcha)
+
+
+
