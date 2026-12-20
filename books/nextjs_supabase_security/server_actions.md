@@ -88,11 +88,14 @@ export async function renameProject(input: unknown) {
   }
 
   // 3. 更新：ユーザーの JWT のまま実行するので RLS も二重にかかる
-  const { error: updateError } = await supabase
+  //    RLS で 0 件になっても error は空のことがあるので、更新行を確認する
+  const { data: updated, error: updateError } = await supabase
     .from('projects')
     .update({ name: parsed.data.name })
     .eq('id', project.id)
-  if (updateError) return { ok: false, error: 'update_failed' } as const
+    .select('id')
+    .maybeSingle()
+  if (updateError || !updated) return { ok: false, error: 'update_failed' } as const
 
   // 4. 返り値は必要最小限
   return { ok: true } as const
@@ -100,7 +103,9 @@ export async function renameProject(input: unknown) {
 ```
 
 - `getSession()` は Cookie から読むだけで再検証しないため、サーバー側の認可には使わない。
-- 署名を検証したクレームだけでよい場面（ページの保護など）では `getClaims()` も使える。Auth サーバー上の最新のユーザー情報で確認したいときは `getUser()` を使う（ネットワーク呼び出しが発生する）。
+- ページやユーザーデータの保護では、署名を検証する `getClaims()` を使う。
+- Server Action のように、Auth サーバー上の最新のユーザー情報やセッションの有効性まで確認したいときは `getUser()` を使う（ネットワーク呼び出しが発生する）。
+- UPDATE のあと `.select()` で更新行を確認する。RLS で 0 件になったときはエラーにならないことがある。戻り値を取るには SELECT ポリシーが必要（RLS 章参照）。
 
 ## ユーザーの JWT で呼ぶだけでは「集約」にならない
 
@@ -113,50 +118,73 @@ export async function renameProject(input: unknown) {
 
 ```sql
 -- org_reports はブラウザからは一切読めない。サーバー（service_role）だけが読む
+alter table public.org_reports enable row level security;
 revoke all on table public.org_reports from anon, authenticated;
 grant select on table public.org_reports to service_role;
+
+-- 監査ログもブラウザからは触れない。サーバーだけが追記する
+alter table public.audit_logs enable row level security;
+revoke all on table public.audit_logs from anon, authenticated;
+grant insert on table public.audit_logs to service_role;
 ```
+
+GRANT を外したあとでも RLS は有効にしておきます。あとから `authenticated` へ権限が戻っても、ポリシーが無ければ行は返りません。`service_role` は RLS を迂回するので、アクション側の認可と `org_id` の絞り込みが必要です。
 
 ```ts
 // app/reports/actions.ts
 'use server'
 
+import { z } from 'zod'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 
-export async function exportOrgReports(orgId: string) {
+const ExportOrgReportsInput = z.object({
+  orgId: z.string().uuid(),
+})
+
+export async function exportOrgReports(input: unknown) {
+  // 0. 入力検証：クライアントから来た値は信用しない
+  const parsed = ExportOrgReportsInput.safeParse(input)
+  if (!parsed.success) return { ok: false, error: 'invalid_input' } as const
+
   const supabase = await createClient()
 
   // 1. 認証
   const {
     data: { user },
+    error: authError,
   } = await supabase.auth.getUser()
-  if (!user) throw new Error('unauthorized')
+  if (authError || !user) return { ok: false, error: 'unauthorized' } as const
 
   // 2. 認可：引数の orgId を信じず、所属と役割を確認する
   const { data: membership } = await supabase
     .from('memberships')
     .select('role')
-    .eq('org_id', orgId)
+    .eq('org_id', parsed.data.orgId)
     .eq('user_id', user.id)
     .maybeSingle()
-  if (membership?.role !== 'owner') throw new Error('forbidden')
+  if (membership?.role !== 'owner') return { ok: false, error: 'forbidden' } as const
 
   // 3. secret key は RLS を迂回するので、org_id の絞り込みは必須
   const admin = createAdminClient()
   const { data, error } = await admin
     .from('org_reports')
     .select('id, title, created_at')
-    .eq('org_id', orgId)
+    .eq('org_id', parsed.data.orgId)
     .limit(1000)
-  if (error) throw error
+  if (error) return { ok: false, error: 'export_failed' } as const
 
-  // 4. 重要操作は監査ログに残す
-  await admin
+  // 4. 重要操作は監査ログに残す。残せなければデータを返さない
+  const { error: auditError } = await admin
     .from('audit_logs')
-    .insert({ actor_id: user.id, org_id: orgId, action: 'export_org_reports' })
+    .insert({
+      actor_id: user.id,
+      org_id: parsed.data.orgId,
+      action: 'export_org_reports',
+    })
+  if (auditError) return { ok: false, error: 'export_failed' } as const
 
-  return data
+  return { ok: true, reports: data } as const
 }
 ```
 
@@ -165,3 +193,5 @@ export async function exportOrgReports(orgId: string) {
 ## Data API を使わないなら無効化する
 
 アプリが Supabase のクライアントライブラリや REST / GraphQL のデータエンドポイントを使わない（サーバーから Postgres に直接つなぐだけ、など）なら、ダッシュボードで Data API 自体を無効化できます。無効化すると、GRANT や RLS の設定に関係なく自動生成の REST エンドポイントは応答しなくなります。
+
+
