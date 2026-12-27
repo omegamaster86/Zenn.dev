@@ -517,10 +517,4 @@ LTのまとめで話したのは、次の3つです。
 
 pstackはそれだけでも十分よくできたSkill集ですが、自分の開発の困りごとに合わせて少しずつ足していくと、もっと手になじむ道具になっていきます。この記事が、自分用のSkillを作ってみようかな、と思うきっかけになれば嬉しいです。
 
-それでは、よいSkillライフを〜
-
-# 参考
-
-- [LT資料：pstackに足した自作Skill紹介（Speaker Deck）](https://speakerdeck.com/omegamaster86/omega-skills-v9)
-- [pstack（cursor/plugins）](https://github.com/cursor/plugins/tree/main/pstack)
-- [アーキテクチャに限らず意思決定を全部残す「ADR（Any Decision Record）」という文化（Dress Code TECH BLOG）](https://zenn.dev/dress_code/articles/c73500ae73361c)
+それでは、よいSkillライフとよい年末年始を〜
