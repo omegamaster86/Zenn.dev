@@ -160,37 +160,37 @@ agent-review は **チャットで明示的に叩いたときだけ動く** よ�
 
 チャットには、次のような形で表示されます（中身はサンプルです）。
 
-> **Triple Hybrid Review Result**
->
-> **Inputs**
-> - Base Branch:
-> - Changed Files Count:
-> - Resolved lane models:
->
-> **Dimension Router**
-> - blast_score:
-> - launch_blast_radius: yes | no
-> - tier: S | M | L
->
-> **Subagent Outputs**
-> - レーンA（Correctness）— Model: ...
->   - Overall Risk: High / Medium / Low
-> - レーンB〜E も同じ形で並ぶ
->
-> **Correctness Lane（A × B 統合）**
-> - [IMPORTANT] 例：空配列のときの分岐が抜けている
->   - Source: Both
->
-> **Quality Lane（C）** / **Security Lane（D）** / **Blast Radius Lane（E）** / **Cross-Cut Consolidated Findings**
->
-> **Must Fix Before Merge** / **Quality Conditions** / **Can Defer**
->
-> **Merge Recommendation**
-> - Correctness: Approve / Approve with conditions / Block
-> - Quality: Pass / Pass with conditions / Fail
-> - Overall: Approve / Approve with conditions / Block
->
-> **Reviewed Files** / **No-Issue Statement**
+ **Triple Hybrid Review Result**
+
+ **Inputs**
+ - Base Branch:
+ - Changed Files Count:
+ - Resolved lane models:
+
+ **Dimension Router**
+ - blast_score:
+ - launch_blast_radius: yes | no
+ - tier: S | M | L
+
+ **Subagent Outputs**
+ - レーンA（Correctness）— Model: ...
+   - Overall Risk: High / Medium / Low
+ - レーンB〜E も同じ形で並ぶ
+
+ **Correctness Lane（A × B 統合）**
+ - [IMPORTANT] 例：空配列のときの分岐が抜けている
+ - Source: Both
+
+ **Quality Lane（C）** / **Security Lane（D）** / **Blast Radius Lane（E）** / **Cross-Cut Consolidated Findings**
+
+ **Must Fix Before Merge** / **Quality Conditions** / **Can Defer**
+
+ **Merge Recommendation**
+ - Correctness: Approve / Approve with conditions / Block
+ - Quality: Pass / Pass with conditions / Fail
+ - Overall: Approve / Approve with conditions / Block
+
+ **Reviewed Files** / **No-Issue Statement**
 
 最後の **Merge Recommendation** で、Overall が `Approve` / `Approve with conditions` / `Block` のどれかになります。判定の目安はこうです。
 
@@ -238,10 +238,10 @@ Skillの中にある作成例を、内容だけ抜き出すとこんな形です
 Name: 得点比較チャートの横軸刻みを 10 点刻みに変更
 決定日: 2026-05-24
 
-### 決定詳細
+決定詳細
 得点比較チャートの横軸刻みを、最大得点 11 点以上のとき 5 点刻みから 10 点刻みに変更した
 
-### 決定理由
+決定理由
 5 点刻みだと目盛りが多く、チャート幅が狭い画面ではラベルが詰まって読みにくかった。刻みを粗くして軸を見やすくする必要があった
 ```
 
@@ -330,16 +330,16 @@ flowchart LR
 ファイル名は日本語で付けます（例：`2026-07-10-認証フロー修正.md`）。中身はこんなテンプレートです。
 
 ```markdown
-# Session log — <短い日本語タスク名>
+Session log — <短い日本語タスク名>
 
-## カプセル
+カプセル
 - （最大5箇条。何の作業で、全体としてどこにいるか）
 
-## 確定 / 未確定
-## 変更ファイル
-## 試してダメだったこと
-## 次の一手
-## 参照（中身は載せない。新チャットで Read）
+確定 / 未確定
+変更ファイル
+試してダメだったこと
+次の一手
+参照（中身は載せない。新チャットで Read）
 ```
 
 ### どう使うか
