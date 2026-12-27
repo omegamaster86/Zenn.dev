@@ -46,7 +46,7 @@ LTでは、作ったSkillを次の5ジャンルに分けて紹介しました。
 | 記録 | decision-log・session-log・study-log | 決めた理由・作業状態・学びを残す |
 | ふりかえり | daily-chat-digest → engineer-retrospective | 1日のチャットから聞き方をふりかえる |
 | 見える化 | visualize-er | スキーマからER図のHTMLを作る |
-| 小さいコマンド | file-brief・reuse-check・verify-done ほか | 調べる・流用探し・完了チェック |
+| 小さいコマンド | file-brief・reuse-check・verify-change・verify-done ほか | 調べる・流用探し・完了チェック |
 
 
 
@@ -436,6 +436,7 @@ node <skill dir>/scripts/embed-data.mjs \
 | file-brief | ファイルの役割・API・呼び出し元を調べてブリーフにする |
 | reuse-check | 新しく書いたコードを、既存コードで置き換えられないか探す |
 | refactor-check | 削減・簡素化の目線で調べて、修正案とコミット順を出す |
+| verify-change | PR 前の証明手順を1本にまとめる。最後は verify-done |
 | verify-done | 「終わった」と言う前に、変更に合った proof を実行する |
 | create-commit-message | 未コミットのファイルごとにコミットメッセージを書く |
 | create-pr-video | 検証動画つきで PR を作成・更新する |
@@ -443,9 +444,46 @@ node <skill dir>/scripts/embed-data.mjs \
 
 いくつか抜粋して紹介します。
 
+## verify-change
+
+### なぜ作ったか
+
+pstack では、PR を開く前の証明がいくつかの手順に分かれていました。Prove It Works で実物を確認する。UI などを触る変更なら、プロジェクト用の `verify-<app>` があるか見る。無ければ `/create-verification-skill` で作る。feature map が古ければ `/maintain-verification-skill` で直す。そのあと変更した操作を Drive して、証拠を残す。
+
+どれも必要な手順なのですが、1本化した方が楽だなと思いました。
+verify-change は、この PR 作成前の手順を **`/verify-change` 1本** にまとめた入口です。
+
+### どう動くか
+
+最初に、今回の差分にユーザーが触る操作経路があるかを見ます。
+
+- **操作経路なし**（ドキュメント、コメント、設定だけ。または挙動が変わらない型・リネーム・import 整理）なら、作成も保守も Drive もせず、そのまま verify-done へ進みます
+- **操作経路あり**（UI、CLI、API など）なら、次の順で進めます
+
+1. `.cursor/skills/verify-*/` が無ければ、`create-verification-skill` で作る
+2. 触る feature の map が古ければ、`maintain-verification-skill` で直す
+3. 選んだ `verify-*` で、今回の差分が触る feature だけ Drive する
+4. 最後に `verify-done` で PASS / FAIL / PARTIAL を判定する
+
+判定の正本は verify-done です。差分のレビューは `/agent-review`、PR を開くのはそのあとです。
+
+最終報告は、通った経路を1行書いたあとに、verify-done の結果表だけです。
+
+```text
+route: drive | create | maintain | verify-done-only
+```
+
+### どう使うか
+
+PR 前や、「今回の変更が本当に動くか」をまとめて確認したいときに叩きます。
+
+```text
+/verify-change
+```
+
 ## verify-done
 
-「終わった」と言う前に、**変更に合った proof（証拠）を実際に実行する** コマンドです。「コンパイルできた」「動きました」という自己申告だけでは完了と言わない、という考え方です。
+verify-change の最後で走る、完了判定の正本です。「終わった」と言う前に、**変更に合った proof（証拠）を実際に実行する** コマンドです。「コンパイルできた」「動きました」という自己申告だけでは完了と言わない、という考え方です。
 
 変更の種類に応じて、1〜3個の proof を選びます。
 
@@ -462,6 +500,7 @@ node <skill dir>/scripts/embed-data.mjs \
 ## fix-uncommitted-eof
 
 未コミットのテキストファイルの末尾に、余計な空行（改行が2つ以上）があれば直します。正しい末尾は「最後の意味のある行の直後に改行1つだけ」です。問題がなければ何もしません。コミットは、頼まれたときだけ行います。
+なんか最近エージェントが編集したファイルの末に余計な改行を1行追加するので、このcommandを作成しました。どうやったら防げることやら…
 
 # 作ってみて思ったこと
 
