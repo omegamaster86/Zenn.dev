@@ -1,10 +1,10 @@
 ---
-title: "pstackに足した自作Skillを全部解説する"
+title: "pstackに足した自作Skillを解説する"
 emoji: "🧩"
 type: "tech"
 topics: ["cursor", "ai", "pstack", "agentskills", "llm"]
-published: false
-# published_at: 2026-12-28 12:00
+published: true
+published_at: 2026-12-28 12:00
 publication_name: "genai"
 ---
 
@@ -509,13 +509,6 @@ LTのまとめで話したのは、次の3つです。
 - **困りごと起点で作る**：先に「こういうSkillが欲しい」と考えるのではなく、開発で実際に困ったことを埋めるところから作る
 - **借り物を土台に育てる**：ゼロから全部作るのではなく、pstackのようなよくできたものを土台にして、自分用に足していく
 - **小さいコマンドからでいい**：大きな仕組みでなくても、よくやる作業を1つのコマンドにするだけで、開発はかなり楽になる
-
-# 余談
-モデルが賢くなるにつれて、skill負債みたいなことを言われていると思います。
-https://corti.com/your-prompts-are-technical-debt-why-scaffolding-built-for-older-models-hinders-newer-ones/
-スキルや指示は「昔のモデルの弱点を直すパッチ」だから、モデルが良くなると逆に足を引っ張るって話が記載されています。
-たまにtwitterでも言われてますよね〜（Xとは言わない派）
-
 
 # おわりに
 
